@@ -54,6 +54,19 @@ describe('maskIcons (vite)', () => {
       .toMatch(/preload\s*=\s*\[(["`])lazy\1\]/)
   })
 
+  it('merges small groups into the `core` sprite, which they share and preload once', async () => {
+    const root = await tmpDir('vite-merge')
+    const { entry, sprites } = await buildApp(root, { minSize: 100_000, groups: { lazy: { preload: true } } })
+    const { sprites: urls, preload } = await import(`data:text/javascript,${encodeURIComponent(entry.code)}`)
+
+    expect(sprites).toHaveLength(1)
+    expect(String(sprites[0].source)).toContain('id="lazy/cart"')
+    expect(urls.lazy).toBe(urls.core)
+    expect(preload).toEqual(['core'])
+    expect((await import(`data:text/javascript,${encodeURIComponent((await buildApp(root, { minSize: 100_000, groups: { core: { preload: false }, lazy: { preload: true } } })).entry.code)}`)).preload)
+      .toEqual(['lazy'])
+  })
+
   it('builds the configured variants and exports which exist', async () => {
     const root = await tmpDir('vite-variants')
     const { entry, sprites } = await buildApp(root, {

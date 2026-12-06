@@ -20,22 +20,22 @@ const toUrl = (value: string) => encodeURIComponent(value).replaceAll("'", '%27'
  */
 export const renderGallery = (groups: SpriteGroups, root: string, preload: string[] = []) => {
   const total = Object.values(groups).reduce((sum, { icons }) => sum + icons.length, 0)
-  const sections = Object.entries(groups).filter(([, { icons }]) => icons.length).map(([group, { icons, sources, variants, file, size }]) => {
+  const sections = Object.entries(groups).filter(([, { icons }]) => icons.length).map(([group, { icons, sources, variants, file, size, prefix = '' }]) => {
     const sprite = `${GALLERY_ROUTE}/sprite/${toUrl(group)}.svg?v=${toUrl(file.split(/[\\/]/).pop()!)}`
     const cards = icons.map((name) => {
       const source = relative(root, sources[name]).replaceAll('\\', '/')
       const previews = (variants[name] ?? []).map((suffix) => {
         const label = suffix.split(VARIANT_SEPARATOR).join(' ')
-        return `<i class="variant" title="${escapeHtml(label)}" style="--icon:url('${sprite}#${toUrl(`${name}${VARIANT_SEPARATOR}${suffix}`)}')"></i>`
+        return `<i class="variant" title="${escapeHtml(label)}" style="--icon:url('${sprite}#${toUrl(`${prefix}${name}${VARIANT_SEPARATOR}${suffix}`)}')"></i>`
       }).join('')
 
       return `<li><button type="button" data-name="${escapeHtml(name)}" title="${escapeHtml(source)}">`
-        + `<i style="--icon:url('${sprite}#${toUrl(name)}')"></i>`
+        + `<i style="--icon:url('${sprite}#${toUrl(`${prefix}${name}`)}')"></i>`
         + `<b>${escapeHtml(name)}</b><span class="variants">${previews}</span><small>${escapeHtml(source)}</small></button></li>`
     }).join('\n')
 
     return `<details open>
-<summary><h2>${escapeHtml(group)}${preload.includes(group) ? ' <span>preloaded</span>' : ''}</h2> <small>${icons.length} ${icons.length === 1 ? 'icon' : 'icons'}, ${formatSize(size)}</small></summary>
+<summary><h2>${escapeHtml(group)}${preload.includes(group) ? ' <span>preloaded</span>' : ''}${prefix ? ' <span>in core</span>' : ''}</h2> <small>${icons.length} ${icons.length === 1 ? 'icon' : 'icons'}, ${formatSize(size)}</small></summary>
 <ul>
 ${cards}
 </ul>

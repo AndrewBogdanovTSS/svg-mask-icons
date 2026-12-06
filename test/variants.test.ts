@@ -147,6 +147,18 @@ describe('buildSprites with variants', () => {
     expect(attrs(svgs['ring~solid'])).toMatchObject({ 'stroke-width': '1.5', 'fill': '#000' })
   })
 
+  it('builds the variants of a group merged into the `core` sprite under its prefix', async () => {
+    const cacheDir = await tmpDir('variants-merge')
+    const groups = await buildSprites({ dirs, cacheDir, variants: axes, minSize: 100_000, icons: { 'ring': { variants: ['bold'] }, 'shop/cart': { variants: ['solid'] } } })
+    const { svgs, symbols } = await readSprite(groups.core.file)
+
+    expect(groups.shop).toMatchObject({ file: groups.core.file, prefix: 'shop/', variants: { cart: ['solid'] } })
+    expect(groups.core.variants).toEqual({ ring: ['bold'] })
+    expect(symbols['shop/cart~~shape']).toBeDefined()
+    expect(svgs['shop/cart~solid'].getElementsByTagName('use')[0].getAttribute('href')).toBe('#shop/cart~~shape')
+    expect(svgs['ring~bold']).toBeDefined()
+  })
+
   it('warns about icon settings that match no icon', async () => {
     const cacheDir = await tmpDir('variants-unknown')
     const warn = vi.fn()

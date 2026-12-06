@@ -22,6 +22,12 @@ export interface MaskIconGroupOptions {
    */
   variants?: VariantSelection
   /**
+   * Size in bytes, before compression, below which the group's sprite is
+   * merged into the `core` sprite. Overrides the top-level `minSize`; `0`
+   * keeps the group's sprite of its own.
+   */
+  minSize?: number
+  /**
    * Size in bytes, before compression, above which the group's sprite gets a
    * build warning. Overrides the top-level `warnMaxSize`; `false` turns it off.
    */
@@ -76,6 +82,15 @@ export interface MaskIconsOptions extends MaskIconVariantOptions {
    * `plugins` replaces the default plugin list. `false` turns SVGO off.
    */
   svgo?: SvgoOptions
+  /**
+   * Size in bytes, before compression, below which a group's sprite is merged
+   * into the `core` sprite: a request saved, and no wait for a second sprite
+   * when the group's first icon renders. Every page that loads `core` then
+   * downloads the group too. A group's `minSize` overrides it. `0` merges
+   * nothing.
+   * @default 0
+   */
+  minSize?: number
   /**
    * Size in bytes, before compression, above which a sprite gets a build
    * warning: every page that shows one of its icons downloads all of it.
@@ -162,6 +177,7 @@ export default function maskIcons(options: MaskIconsOptions = {}): Plugin {
       defaultVariant: options.defaultVariant,
       groups: options.groups,
       icons: options.icons,
+      minSize: options.minSize,
       warn,
     }).then(async (groups) => {
       for (const message of sizeWarnings(groups, options.warnMaxSize, options.groups)) warn(message)
@@ -196,11 +212,14 @@ export default function maskIcons(options: MaskIconsOptions = {}): Plugin {
       if (id !== RESOLVED_ID) return
       const groups = await (current ?? build())
       const entries = Object.entries(groups)
+      // A group merged into the `core` sprite shares its file, and its URL.
+      const files = [...new Set(entries.map(([, { file }]) => file))]
+      const preloaded = new Map(entries.filter(([group]) => preloads(group)).reverse().map(([group, { file }]) => [file, group]))
 
       return [
-        ...entries.map(([, { file }], i) => `import sprite${i} from ${JSON.stringify(`${toPosix(file)}?url&no-inline`)}`),
-        `export const sprites = { ${entries.map(([group], i) => `${JSON.stringify(group)}: sprite${i}`).join(', ')} }`,
-        `export const preload = ${JSON.stringify(entries.map(([group]) => group).filter(preloads))}`,
+        ...files.map((file, i) => `import sprite${i} from ${JSON.stringify(`${toPosix(file)}?url&no-inline`)}`),
+        `export const sprites = { ${entries.map(([group, { file }]) => `${JSON.stringify(group)}: sprite${files.indexOf(file)}`).join(', ')} }`,
+        `export const preload = ${JSON.stringify(entries.map(([group]) => group).filter((group) => preloaded.get(groups[group].file) === group))}`,
         `export const icons = ${JSON.stringify(Object.fromEntries(entries.map(([group, { icons }]) => [group, icons])))}`,
         `export const variants = ${JSON.stringify(variantManifest(groups, options.variants, options.defaultVariant))}`,
       ].join('\n')

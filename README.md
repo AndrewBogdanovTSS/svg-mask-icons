@@ -84,6 +84,7 @@ With `componentName: false`, no component is registered: wrap `MaskIcon` from `s
 | `cacheDir`      | `'node_modules/.cache/mask-icons'` | Where built sprites are kept, relative to `rootDir`.       |
 | `svgo`          | `{ plugins: ['preset-default'] }` | [SVGO](https://svgo.dev) options for each icon (see [Optimization](#optimization)). `false` turns SVGO off. |
 | `warnMaxSize`   | `100_000`                        | Sprite size in bytes that gets a build warning (see [Sprite size](#sprite-size)). `false` turns it off. |
+| `minSize`       | `0`                              | Sprite size in bytes below which a group joins the `core` sprite (see [Merging small groups](#merging-small-groups)). |
 | `componentName` | `'MaskIcon'`                     | Global component name, used as `<mask-icon>` in templates. `false` registers none. |
 | `gallery`       | `true`                           | Icon gallery in dev (see [Icon gallery](#icon-gallery)). `false` turns it off. |
 
@@ -136,6 +137,7 @@ The plugin writes `mask-icons.d.ts` to the project root with the types for `virt
 | `cacheDir` | `'node_modules/.cache/mask-icons'` | Where built sprites are kept.                                       |
 | `svgo`     | `{ plugins: ['preset-default'] }`  | SVGO options for each icon. `false` turns SVGO off.                 |
 | `warnMaxSize` | `100_000`                       | Sprite size in bytes that gets a build warning. `false` turns it off. |
+| `minSize`  | `0`                                | Sprite size in bytes below which a group joins the `core` sprite.   |
 | `dts`      | `'mask-icons.d.ts'`                | Declarations file. `false` skips it.                                |
 | `gallery`  | `{}`                               | Icon gallery in dev. `root` is what source paths are shown relative to, the Vite root by default. `false` turns it off. |
 
@@ -196,6 +198,26 @@ maskIcons: {
 ```
 
 Sprites compress well: as a rough guide, an icon takes 200-400 bytes in a sprite and a fifth of that with gzip or brotli. The [gallery](#icon-gallery) shows the size of each group's sprite.
+
+### Merging small groups
+
+A group with a sprite of its own costs a request, and its first icon shows only once that sprite arrives. For a group of a few icons, that wait buys little. `minSize` merges every group whose sprite is smaller, in bytes before compression, into the `core` sprite:
+
+```ts
+maskIcons: {
+  minSize: 4_000,
+  groups: {
+    checkout: { minSize: 0 },        // keeps its own sprite
+    account: { minSize: 10_000 }     // a limit of its own
+  }
+}
+```
+
+- **Nothing changes in templates.** `<mask-icon name="cart" group="checkout" />` keeps working; in the merged sprite, the icon is the fragment `#checkout/cart`. No file name contains `/`, so it can't clash with a `core` icon.
+- **Loaded with `core`.** A merged group downloads, and preloads, whenever `core` does. Every page then downloads it too, so keep the limit to groups of a few icons.
+- **Off by default.** With `minSize: 0`, every group keeps its own sprite.
+
+The [gallery](#icon-gallery) marks a merged group with *in core*.
 
 ## Variants
 

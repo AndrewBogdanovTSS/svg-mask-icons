@@ -38,7 +38,11 @@ export type MaskIconVariantManifest = VariantManifest
 export type MaskIconDir = 'right' | 'left' | 'up' | 'down'
 
 export interface MaskIconsConfig {
-  /** Sprite URL of each icon group - `sprites` from `virtual:mask-icons`. */
+  /**
+   * Sprite URL of each icon group - `sprites` from `virtual:mask-icons`. A
+   * group with the URL of `core` was merged into the `core` sprite, where its
+   * icons are `#group/name`.
+   */
   sprites: Record<string, string>
   /**
    * Groups whose sprite to preload - `preload` from `virtual:mask-icons`.
@@ -135,7 +139,8 @@ export const MaskIcon = defineComponent({
       }
       const { id, warning } = variantFragment(config.variants, props.group, props.name, props.variant)
       if (warning) warn(`[mask-icons] ${warning}`)
-      return `${sprite}#${id}`
+      const prefix = props.group !== DEFAULT_GROUP && sprite === config.sprites[DEFAULT_GROUP] ? `${props.group}/` : ''
+      return `${sprite}#${prefix}${id}`
     })
 
     return () => {

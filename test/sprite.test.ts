@@ -175,6 +175,41 @@ describe('buildSprites', () => {
     expect(groups.core.icons).toEqual(['arrow', 'close', 'star'])
   })
 
+  it('merges a group smaller than `minSize` into the `core` sprite, under the prefix `group/`', async () => {
+    const cacheDir = await tmpDir('groups-merge')
+    const separate = await buildSprites({ dirs: [base], cacheDir })
+    const groups = await buildSprites({ dirs: [base], cacheDir, minSize: 100_000 })
+    const sprite = await fs.readFile(groups.core.file, 'utf8')
+
+    expect(groups.lazy).toMatchObject({ icons: ['box', 'cart'], file: groups.core.file, size: groups.core.size, prefix: 'lazy/' })
+    expect(groups.core.icons).toEqual(['arrow', 'close'])
+    expect(groups.core.prefix).toBeUndefined()
+    expect(groups.core.file).not.toBe(separate.core.file)
+    expect(groups.core.size).toBeGreaterThan(separate.core.size)
+    expect(sprite).toContain('id="arrow"')
+    expect(sprite).toContain('id="lazy/cart"')
+    expect(sprite).toContain('id="lazy/box"')
+    expect((await buildSprites({ dirs: [base], cacheDir, minSize: 100_000 })).core.cached).toBe(true)
+  })
+
+  it('keeps a group of `minSize` or more, and lets a group set its own', async () => {
+    const cacheDir = await tmpDir('groups-min-size')
+    const { lazy } = await buildSprites({ dirs: [base], cacheDir })
+
+    expect((await buildSprites({ dirs: [base], cacheDir, minSize: lazy.size })).lazy.prefix).toBeUndefined()
+    expect((await buildSprites({ dirs: [base], cacheDir, minSize: lazy.size + 1 })).lazy.prefix).toBe('lazy/')
+    expect((await buildSprites({ dirs: [base], cacheDir, minSize: 100_000, groups: { lazy: { minSize: 0 } } })).lazy.prefix).toBeUndefined()
+    expect((await buildSprites({ dirs: [base], cacheDir, groups: { lazy: { minSize: 100_000 } } })).lazy.prefix).toBe('lazy/')
+  })
+
+  it('refuses to merge a group whose ids inside icons would clash with a `core` icon\'s', async () => {
+    const cacheDir = await tmpDir('groups-merge-clash')
+    const icons = await copyFixture('base', join(cacheDir, 'icons'))
+    await fs.copyFile(join(icons, 'arrow.svg'), join(icons, 'lazy__cart.svg'))
+
+    await expect(buildSprites({ dirs: [icons], cacheDir, minSize: 100_000 })).rejects.toThrow('"lazy/cart" clashes with another icon')
+  })
+
   it('always has a `core` group, empty without top-level icons', async () => {
     const cacheDir = await tmpDir('groups-empty')
     const groups = await buildSprites({ dirs: [join(fixtures, 'missing')], cacheDir })
@@ -200,6 +235,13 @@ describe('sizeWarnings', () => {
     expect(sizeWarnings(groups, 30_000, { core: { warnMaxSize: false } })).toHaveLength(1)
     expect(sizeWarnings(groups, false, { checkout: { warnMaxSize: 30_000 } })[0]).toContain('group "checkout"')
     expect(sizeWarnings(groups, false)).toEqual([])
+  })
+
+  it('checks a group merged into the `core` sprite only as part of `core`', () => {
+    const warnings = sizeWarnings({ core: sprite(120_000), checkout: { ...sprite(120_000), prefix: 'checkout/' } })
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('group "core"')
   })
 
   it('formats sizes in bytes and kilobytes', () => {
