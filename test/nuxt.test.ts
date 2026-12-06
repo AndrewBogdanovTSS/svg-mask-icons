@@ -143,6 +143,12 @@ describe('maskIcons (nuxt)', () => {
     expect(maskIcons).toHaveBeenCalledWith(expect.objectContaining({ gallery: { root: nuxt.options.rootDir } }))
   })
 
+  it('passes `warnMaxSize` to the Vite plugin, which warns about sizes', async () => {
+    await setup({ warnMaxSize: 50_000, groups: { lazy: { warnMaxSize: false } } })
+
+    expect(maskIcons).toHaveBeenCalledWith(expect.objectContaining({ warnMaxSize: 50_000, groups: { lazy: { warnMaxSize: false } } }))
+  })
+
   it('passes `gallery: false` to the Vite plugin', async () => {
     await setup({ gallery: false })
 

@@ -294,6 +294,27 @@ export const buildSprite = async ({ dirs, cacheDir, svgo = {}, variants }: Build
 /** One sprite per icon group, by group name, `core` first. */
 export type SpriteGroups = Record<string, SpriteResult>
 
+/** Size above which a sprite gets a warning, unless `warnMaxSize` says otherwise: 100 kB. */
+export const DEFAULT_WARN_MAX_SIZE = 100_000
+
+/** A size in bytes as `850 B` or `12.3 kB`. */
+export const formatSize = (bytes: number) => bytes < 1000 ? `${bytes} B` : `${Number((bytes / 1000).toFixed(1))} kB`
+
+/**
+ * Warnings for the sprites larger than their limit: the group's own
+ * `warnMaxSize`, or else `warnMaxSize`. `false` turns a limit off.
+ */
+export const sizeWarnings = (
+  groups: SpriteGroups,
+  warnMaxSize: number | false = DEFAULT_WARN_MAX_SIZE,
+  groupOptions: Record<string, { warnMaxSize?: number | false }> = {},
+) => Object.entries(groups).flatMap(([group, { size }]) => {
+  const limit = groupOptions[group]?.warnMaxSize ?? warnMaxSize
+  if (limit === false || size <= limit) return []
+  return [`[mask-icons] The sprite of group "${group}" is ${formatSize(size)}, more than \`warnMaxSize\` (${formatSize(limit)}). `
+    + 'A page that shows one of its icons downloads all of it: move the icons few pages show into a group of their own, or raise `warnMaxSize`.']
+})
+
 const readSubfolders = async (dir: string) =>
   (await fs.readdir(dir, { withFileTypes: true }).catch(() => []))
     .filter((entry) => entry.isDirectory())
