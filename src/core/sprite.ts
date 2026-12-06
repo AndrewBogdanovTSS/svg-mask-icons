@@ -53,6 +53,8 @@ export interface SpriteResult {
   variants: Record<string, string[]>
   /** Absolute path of the built sprite. */
   file: string
+  /** Size of the built sprite in bytes, before compression. */
+  size: number
   /** `true` when the sprite was reused instead of compiled. */
   cached: boolean
 }
@@ -70,7 +72,7 @@ export const defaultSvgoOptions: Exclude<SvgoOptions, false> = {
   plugins: ['preset-default'],
 }
 
-const getMtime = (file: string) => fs.stat(file).then(({ mtimeMs }) => mtimeMs, () => 0)
+const statOf = (file: string) => fs.stat(file).then(({ mtimeMs, size }) => ({ mtimeMs, size }), () => ({ mtimeMs: 0, size: 0 }))
 
 const readIcons = async (dir: string): Promise<IconEntry[]> =>
   (await fs.readdir(dir).catch(() => [] as string[]))
@@ -274,17 +276,19 @@ export const buildSprite = async ({ dirs, cacheDir, svgo = {}, variants }: Build
     .digest('hex')
     .slice(0, 16)
   const file = join(resolve(cacheDir), `${hash}.svg`)
-  const [builtAt, ...iconMtimes] = await Promise.all([getMtime(file), ...entries.map(({ file }) => getMtime(file))])
-  const cached = builtAt > Math.max(0, ...iconMtimes)
+  const [built, ...iconStats] = await Promise.all([statOf(file), ...entries.map(({ file }) => statOf(file))])
+  const cached = built.mtimeMs > Math.max(0, ...iconStats.map(({ mtimeMs }) => mtimeMs))
+  let size = built.size
 
   if (!cached) {
     const contents = await compile(entries, svgo, plans, variants)
 
     await fs.mkdir(resolve(cacheDir), { recursive: true })
     await writeAtomic(file, contents)
+    size = Buffer.byteLength(contents)
   }
 
-  return { icons, sources: Object.fromEntries(entries.map(({ name, file }) => [name, file])), variants: suffixes, file, cached }
+  return { icons, sources: Object.fromEntries(entries.map(({ name, file }) => [name, file])), variants: suffixes, file, size, cached }
 }
 
 /** One sprite per icon group, by group name, `core` first. */
