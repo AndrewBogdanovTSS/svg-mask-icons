@@ -39,6 +39,21 @@ export interface BuildSpriteOptions {
   svgo?: SvgoOptions
   /** Variants to build, as `<svg>` wrappers that reuse each icon's shapes. */
   variants?: SpriteVariants
+  /**
+   * Other icon sets to add to the sprite, such as the icons of small groups.
+   * Their icons are addressed as `prefix` + name: `checkout/cart`.
+   */
+  merge?: MergedIcons[]
+}
+
+/** Icons added to another group's sprite, under a prefix. */
+export interface MergedIcons {
+  /** Prefix of their fragments, `checkout/` for the icons of `checkout`. */
+  prefix: string
+  /** Icon folders in priority order. */
+  dirs: string[]
+  /** Variants to build for these icons. */
+  variants?: SpriteVariants
 }
 
 export interface SpriteResult {
@@ -57,12 +72,28 @@ export interface SpriteResult {
   size: number
   /** `true` when the sprite was reused instead of compiled. */
   cached: boolean
+  /**
+   * Prefix of the icons' fragments in `file`, when the group was merged into
+   * the `core` sprite: `checkout/` for the fragment `#checkout/cart`.
+   */
+  prefix?: string
 }
 
 interface IconEntry {
   name: string
   file: string
 }
+
+/** An icon with its id in the sprite: its name, after the prefix of a merged group. */
+interface SpriteEntry extends IconEntry {
+  id: string
+}
+
+/**
+ * Prefix for the ids inside an icon. A fragment may contain `/`, but a class
+ * name in a `<style>` may not, so a merged group's `/` becomes `__`.
+ */
+const innerPrefix = (id: string) => id.replaceAll('/', '__')
 
 /**
  * SVGO's default preset, at its default precision of 3 decimal places. Lower
@@ -125,13 +156,13 @@ const parser = new DOMParser({
  * with SVGO turned off, so the gradients or clip paths of two icons can't
  * clash in the shared sprite.
  */
-const optimizeIcon = async ({ name, file }: IconEntry, svgo: SvgoOptions) => {
+const optimizeIcon = async ({ id, file }: SpriteEntry, svgo: SvgoOptions) => {
   const config = svgo === false ? {} : { ...defaultSvgoOptions, ...svgo }
   try {
     return optimize(await fs.readFile(file, 'utf8'), {
       ...config,
       path: file,
-      plugins: [...(config.plugins ?? []), { name: 'prefixIds', params: { prefix: name, delim: '__' } }],
+      plugins: [...(config.plugins ?? []), { name: 'prefixIds', params: { prefix: innerPrefix(id), delim: '__' } }],
     }).data
   }
   catch (err) {
@@ -155,7 +186,7 @@ const viewBoxOf = (icon: Element, file: string) => {
  * Builds the stack sprite: a `<style>` that shows only the targeted icon, and
  * each icon as an `<svg id="name" viewBox>` holding its optimized content.
  */
-const compile = async (entries: IconEntry[], svgo: SvgoOptions, plans: Record<string, VariantPlan>, variants?: SpriteVariants) => {
+const compile = async (entries: SpriteEntry[], svgo: SvgoOptions, plans: Record<string, VariantPlan>, variants?: SpriteVariants) => {
   if (!entries.length) return `<svg xmlns="${SVG_NS}"/>`
 
   const doc = new DOMImplementation().createDocument(SVG_NS, 'svg', null)
@@ -165,7 +196,7 @@ const compile = async (entries: IconEntry[], svgo: SvgoOptions, plans: Record<st
   root.appendChild(style)
 
   const optimized = await Promise.all(entries.map((entry) => optimizeIcon(entry, svgo)))
-  entries.forEach(({ name, file }, i) => {
+  entries.forEach(({ id, file }, i) => {
     const icon = parser.parseFromString(optimized[i], 'image/svg+xml').documentElement!
     const svg = doc.createElementNS(SVG_NS, 'svg')
     svg.setAttribute('viewBox', viewBoxOf(icon, file))
@@ -173,7 +204,7 @@ const compile = async (entries: IconEntry[], svgo: SvgoOptions, plans: Record<st
       if (attr === 'viewBox' || attr === 'xmlns' || attr.startsWith('xmlns:') || STANDALONE_ATTRS.has(attr)) continue
       svg.setAttribute(attr, value)
     }
-    svg.setAttribute('id', name)
+    svg.setAttribute('id', id)
     for (const child of Array.from(icon.childNodes)) svg.appendChild(doc.importNode(child, true))
     root.appendChild(svg)
   })
@@ -261,18 +292,30 @@ const planVariants = (icons: string[], variants?: SpriteVariants) => {
  * sets (Nuxt layer stacks, for example) restores a sprite built before instead
  * of compiling it again.
  */
-export const buildSprite = async ({ dirs, cacheDir, svgo = {}, variants }: BuildSpriteOptions): Promise<SpriteResult> => {
-  const entries = await collectIcons(dirs)
-  const icons = entries.map(({ name }) => name)
-  const plans = planVariants(icons, variants)
-  const suffixes = Object.fromEntries(Object.entries(plans)
-    .map(([name, plan]) => [name, plan.suffixes] as const)
-    .filter(([, list]) => list.length))
-  const taken = Object.entries(suffixes).flatMap(([name, list]) => list.map((suffix) => `${name}${VARIANT_SEPARATOR}${suffix}`)).find((id) => icons.includes(id))
+export const buildSprite = async ({ dirs, cacheDir, svgo = {}, variants, merge = [] }: BuildSpriteOptions): Promise<SpriteResult> => {
+  const parts = await Promise.all([{ prefix: '', dirs, variants }, ...merge].map(async (part) => {
+    const entries = await collectIcons(part.dirs)
+    const plans = planVariants(entries.map(({ name }) => name), part.variants)
+    return { ...part, entries, plans }
+  }))
+  const own = parts[0]
+  const entries: SpriteEntry[] = parts.flatMap(({ prefix, entries }) => entries.map((entry) => ({ ...entry, id: `${prefix}${entry.name}` })))
+  const plans: Record<string, VariantPlan> = Object.assign({}, ...parts.map(({ prefix, plans }) =>
+    Object.fromEntries(Object.entries(plans).map(([name, plan]) => [`${prefix}${name}`, plan]))))
+  const ids = new Set(entries.map(({ id }) => id))
+  const taken = Object.entries(plans).flatMap(([id, { suffixes }]) => suffixes.map((suffix) => `${id}${VARIANT_SEPARATOR}${suffix}`)).find((id) => ids.has(id))
   if (taken) throw new Error(`[mask-icons] The variant "${taken}" has the name of an icon. Rename the icon.`)
+  const clash = entries.find(({ id }, i) => entries.findIndex((other) => innerPrefix(other.id) === innerPrefix(id)) !== i)
+  if (clash) throw new Error(`[mask-icons] The icon "${clash.id}" clashes with another icon of the sprite in the ids it prefixes. Rename one of them.`)
 
+  const variantsOf = ({ plans, variants }: typeof own) => Object.keys(plans).length ? { plans, axes: variants!.axes, defaults: variants!.defaults } : undefined
   const hash = createHash('sha256')
-    .update(JSON.stringify({ files: entries.map(({ file }) => file), svgo, variants: Object.keys(plans).length ? { plans, axes: variants!.axes, defaults: variants!.defaults } : undefined }))
+    .update(JSON.stringify({
+      files: own.entries.map(({ file }) => file),
+      svgo,
+      variants: variantsOf(own),
+      merge: merge.length ? parts.slice(1).map((part) => ({ prefix: part.prefix, files: part.entries.map(({ file }) => file), variants: variantsOf(part) })) : undefined,
+    }))
     .digest('hex')
     .slice(0, 16)
   const file = join(resolve(cacheDir), `${hash}.svg`)
@@ -281,14 +324,18 @@ export const buildSprite = async ({ dirs, cacheDir, svgo = {}, variants }: Build
   let size = built.size
 
   if (!cached) {
-    const contents = await compile(entries, svgo, plans, variants)
+    const contents = await compile(entries, svgo, plans, parts.find((part) => Object.keys(part.plans).length)?.variants)
 
     await fs.mkdir(resolve(cacheDir), { recursive: true })
     await writeAtomic(file, contents)
     size = Buffer.byteLength(contents)
   }
 
-  return { icons, sources: Object.fromEntries(entries.map(({ name, file }) => [name, file])), variants: suffixes, file, size, cached }
+  const suffixes = Object.fromEntries(Object.entries(own.plans)
+    .map(([name, plan]) => [name, plan.suffixes] as const)
+    .filter(([, list]) => list.length))
+
+  return { icons: own.entries.map(({ name }) => name), sources: Object.fromEntries(own.entries.map(({ name, file }) => [name, file])), variants: suffixes, file, size, cached }
 }
 
 /** One sprite per icon group, by group name, `core` first. */
@@ -304,8 +351,18 @@ export interface BuildSpritesOptions extends Omit<BuildSpriteOptions, 'variants'
   variants?: VariantAxes
   /** Default value of each axis. The first value of an axis by default. */
   defaultVariant?: Record<string, string>
-  /** Variants for every icon of a group, by group name. */
-  groups?: Record<string, { variants?: VariantSelection }>
+  /**
+   * Settings per group, by group name: the variants of every icon of the
+   * group, and the group's own `minSize`.
+   */
+  groups?: Record<string, { variants?: VariantSelection, minSize?: number }>
+  /**
+   * Size in bytes, before compression, below which a group's sprite is merged
+   * into the `core` sprite, saving a request. A group's `minSize` overrides
+   * it. `0` merges nothing.
+   * @default 0
+   */
+  minSize?: number
   /**
    * Variants for single icons, by path in the icon folder: `arrow` for a
    * `core` icon, `checkout/cart` for one in a group. Replaces the group's.
@@ -327,7 +384,7 @@ const iconKey = (group: string, name: string) => group === DEFAULT_GROUP ? name 
  * later folder's. A `core/` subfolder adds to the `core` group.
  */
 export const buildSprites = async (options: BuildSpritesOptions): Promise<SpriteGroups> => {
-  const { dirs, variants: axes, defaultVariant, groups: groupOptions = {}, icons: iconOptions = {}, warn = console.warn, ...spriteOptions } = options
+  const { dirs, variants: axes, defaultVariant, groups: groupOptions = {}, icons: iconOptions = {}, minSize = 0, warn = console.warn, ...spriteOptions } = options
   const defaults = axes ? resolveDefaults(axes, defaultVariant) : {}
 
   const iconSelections: Record<string, Record<string, VariantSelection>> = {}
@@ -345,16 +402,26 @@ export const buildSprites = async (options: BuildSpritesOptions): Promise<Sprite
   const found = new Set((await Promise.all(roots.map(readSubfolders))).flat())
   found.delete(DEFAULT_GROUP)
   const groups = [DEFAULT_GROUP, ...[...found].sort()]
-  const results = await Promise.all(groups.map((group) => {
+  const inputOf = (group: string) => {
     const all = groupOptions[group]?.variants
     const icons = iconSelections[group]
-    return buildSprite({
-      ...spriteOptions,
+    return {
       dirs: roots.flatMap((dir) => group === DEFAULT_GROUP ? [dir, join(dir, DEFAULT_GROUP)] : [join(dir, group)]),
       variants: axes && (all || icons) ? { axes, defaults, all, icons } : undefined,
-    })
-  }))
+    }
+  }
+  const results = await Promise.all(groups.map((group) => buildSprite({ ...spriteOptions, ...inputOf(group) })))
   const built: SpriteGroups = Object.fromEntries(groups.map((group, i) => [group, results[i]]))
+
+  // A group too small to be worth a request of its own joins the `core`
+  // sprite, its icons under the prefix `group/`. No file name contains `/`,
+  // so they can't clash with the icons of `core`.
+  const merged = groups.filter((group) => group !== DEFAULT_GROUP && built[group].icons.length && built[group].size < (groupOptions[group]?.minSize ?? minSize))
+  if (merged.length) {
+    const core = await buildSprite({ ...spriteOptions, ...inputOf(DEFAULT_GROUP), merge: merged.map((group) => ({ prefix: `${group}/`, ...inputOf(group) })) })
+    built[DEFAULT_GROUP] = core
+    for (const group of merged) built[group] = { ...built[group], file: core.file, size: core.size, cached: core.cached, prefix: `${group}/` }
+  }
 
   for (const [group, icons] of Object.entries(iconSelections)) {
     for (const name of Object.keys(icons)) {

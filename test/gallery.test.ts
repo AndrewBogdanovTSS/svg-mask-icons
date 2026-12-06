@@ -45,6 +45,14 @@ describe('renderGallery', () => {
     expect(html).toContain('<b>arrow</b><span class="variants"></span><small>')
   })
 
+  it('previews the icons of a group merged into the `core` sprite by their prefixed fragments', () => {
+    const html = renderGallery({ core, lazy: { ...lazy, file: core.file, prefix: 'lazy/' } }, fixtures)
+
+    expect(html).toContain('<h2>lazy <span>in core</span></h2>')
+    expect(html).toContain('--icon:url(\'/__mask-icons/sprite/lazy.svg?v=abc123.svg#lazy%2Fcart\')')
+    expect(html).toContain('#lazy%2Fcart~bold\')')
+  })
+
   it('leaves out empty groups', () => {
     expect(renderGallery({ core: { ...core, icons: [] }, lazy }, fixtures)).not.toContain('<h2>core')
   })

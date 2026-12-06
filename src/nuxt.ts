@@ -35,6 +35,15 @@ export interface MaskIconsNuxtOptions extends MaskIconVariantOptions {
    */
   svgo?: SvgoOptions
   /**
+   * Size in bytes, before compression, below which a group's sprite is merged
+   * into the `core` sprite: a request saved, and no wait for a second sprite
+   * when the group's first icon renders. Every page that loads `core` then
+   * downloads the group too. A group's `minSize` overrides it. `0` merges
+   * nothing.
+   * @default 0
+   */
+  minSize?: number
+  /**
    * Global component name, used as `<mask-icon>` in templates. `false`
    * registers no component.
    * @default 'MaskIcon'
@@ -90,7 +99,7 @@ const setupModule = async (options: MaskIconsNuxtOptions, nuxt: Nuxt) => {
   // Built here, not only in the Vite plugin, so `nuxi prepare` writes the icon
   // types and other modules can read the icon list during setup. The plugin's
   // own build then reuses the same sprite from the cache.
-  const variantOptions = { variants: options.variants, defaultVariant: options.defaultVariant, icons: options.icons }
+  const variantOptions = { variants: options.variants, defaultVariant: options.defaultVariant, icons: options.icons, minSize: options.minSize }
   const result = await buildSprites({
     dirs,
     cacheDir,

@@ -28,6 +28,15 @@ describe('MaskIcon', () => {
     expect(await render({ name: 'cart', group: 'lazy' })).toContain('mask:url(\'/assets/lazy.svg#cart\')')
   })
 
+  it('masks with the prefixed fragment of a group merged into the `core` sprite', async () => {
+    const merged = { core: '/assets/icons.svg', lazy: '/assets/icons.svg' }
+    const variants = { axes: { weight: ['regular', 'bold'] }, defaults: { weight: 'regular' }, icons: { lazy: { cart: ['bold'] } } }
+
+    expect(await render({ name: 'cart', group: 'lazy' }, { sprites: merged })).toContain('mask:url(\'/assets/icons.svg#lazy/cart\')')
+    expect(await render({ name: 'cart', group: 'lazy', variant: 'bold' }, { sprites: merged, variants })).toContain('mask:url(\'/assets/icons.svg#lazy/cart~bold\')')
+    expect(await render({ name: 'close' }, { sprites: merged })).toContain('mask:url(\'/assets/icons.svg#close\')')
+  })
+
   it('masks with the fragment of a built variant', async () => {
     const variants = { axes: { weight: ['regular', 'bold'] }, defaults: { weight: 'regular' }, icons: { core: { close: ['bold'] } } }
 
