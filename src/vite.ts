@@ -4,7 +4,7 @@ import type { Plugin, ViteDevServer } from 'vite'
 import { promises as fs } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
 import { GALLERY_ROUTE, renderGallery } from './core/gallery'
-import { buildSprites, variantManifest } from './core/sprite'
+import { buildSprites, sizeWarnings, variantManifest } from './core/sprite'
 import { DEFAULT_GROUP, renderTypes, VIRTUAL_ID } from './core/types'
 
 /** Settings of one icon group. */
@@ -21,6 +21,11 @@ export interface MaskIconGroupOptions {
    * values, or the values per axis.
    */
   variants?: VariantSelection
+  /**
+   * Size in bytes, before compression, above which the group's sprite gets a
+   * build warning. Overrides the top-level `warnMaxSize`; `false` turns it off.
+   */
+  warnMaxSize?: number | false
 }
 
 /** Settings of one icon. */
@@ -71,6 +76,13 @@ export interface MaskIconsOptions extends MaskIconVariantOptions {
    * `plugins` replaces the default plugin list. `false` turns SVGO off.
    */
   svgo?: SvgoOptions
+  /**
+   * Size in bytes, before compression, above which a sprite gets a build
+   * warning: every page that shows one of its icons downloads all of it.
+   * A group's `warnMaxSize` overrides it. `false` turns the warning off.
+   * @default 100_000
+   */
+  warnMaxSize?: number | false
   /**
    * Where to write the type declarations for `virtual:mask-icons` and the icon
    * names, relative to the Vite root. `false` skips them.
@@ -130,7 +142,15 @@ export default function maskIcons(options: MaskIconsOptions = {}): Plugin {
 
   const preloads = (group: string) => options.groups?.[group]?.preload ?? group === DEFAULT_GROUP
 
-  let warn = (message: string) => console.warn(message)
+  let log = (message: string) => console.warn(message)
+  // Each build reports its warnings again, and Nuxt runs the plugin in more
+  // than one build: say each only once.
+  const warned = new Set<string>()
+  const warn = (message: string) => {
+    if (warned.has(message)) return
+    warned.add(message)
+    log(message)
+  }
   const variantValues = Object.values(options.variants ?? {}).flatMap((values) => Object.keys(values))
 
   const build = () => {
@@ -144,6 +164,7 @@ export default function maskIcons(options: MaskIconsOptions = {}): Plugin {
       icons: options.icons,
       warn,
     }).then(async (groups) => {
+      for (const message of sizeWarnings(groups, options.warnMaxSize, options.groups)) warn(message)
       if (dts) await writeIfChanged(dts, renderTypes(groups, variantValues))
       await options.onBuild?.(groups)
       return groups
@@ -156,7 +177,7 @@ export default function maskIcons(options: MaskIconsOptions = {}): Plugin {
     enforce: 'pre',
 
     configResolved(config) {
-      warn = (message) => config.logger.warn(message)
+      log = (message) => config.logger.warn(message)
       root = config.root
       dirs = [options.dirs ?? 'src/assets/icons'].flat().map((dir) => resolve(config.root, dir))
       cacheDir = resolve(config.root, options.cacheDir ?? 'node_modules/.cache/mask-icons')

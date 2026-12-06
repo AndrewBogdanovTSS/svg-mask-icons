@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildSprite, buildSprites, collectIcons } from '../src/core/sprite'
+import { buildSprite, buildSprites, collectIcons, formatSize, sizeWarnings } from '../src/core/sprite'
 import { copyFixture, fixtures, tmpDir } from './helpers'
 
 const base = join(fixtures, 'base')
@@ -133,6 +133,15 @@ describe('buildSprite', () => {
     expect(result.icons).toEqual([])
     expect(await fs.readFile(result.file, 'utf8')).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
   })
+
+  it('reports the size of the sprite, built or reused', async () => {
+    const cacheDir = await tmpDir('size')
+    const built = await buildSprite({ dirs: [base], cacheDir })
+    const reused = await buildSprite({ dirs: [base], cacheDir })
+
+    expect(built.size).toBe((await fs.stat(built.file)).size)
+    expect(reused).toMatchObject({ cached: true, size: built.size })
+  })
 })
 
 describe('buildSprites', () => {
@@ -172,5 +181,28 @@ describe('buildSprites', () => {
 
     expect(Object.keys(groups)).toEqual(['core'])
     expect(groups.core.icons).toEqual([])
+  })
+})
+
+describe('sizeWarnings', () => {
+  const sprite = (size: number) => ({ icons: [], sources: {}, variants: {}, file: '', size, cached: true })
+  const groups = { core: sprite(120_000), checkout: sprite(40_000) }
+
+  it('warns about the sprites over 100 kB by default', () => {
+    const warnings = sizeWarnings(groups)
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('The sprite of group "core" is 120 kB, more than `warnMaxSize` (100 kB).')
+  })
+
+  it('takes a limit, a limit per group, and `false` to turn either off', () => {
+    expect(sizeWarnings(groups, 30_000).map((warning) => warning.match(/group "(\w+)"/)![1])).toEqual(['core', 'checkout'])
+    expect(sizeWarnings(groups, 30_000, { core: { warnMaxSize: false } })).toHaveLength(1)
+    expect(sizeWarnings(groups, false, { checkout: { warnMaxSize: 30_000 } })[0]).toContain('group "checkout"')
+    expect(sizeWarnings(groups, false)).toEqual([])
+  })
+
+  it('formats sizes in bytes and kilobytes', () => {
+    expect([formatSize(850), formatSize(1000), formatSize(12_345)]).toEqual(['850 B', '1 kB', '12.3 kB'])
   })
 })

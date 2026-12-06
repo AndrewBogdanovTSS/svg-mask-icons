@@ -1,5 +1,6 @@
 import type { SpriteGroups } from './sprite'
 import { relative } from 'node:path'
+import { formatSize } from './sprite'
 import { VARIANT_SEPARATOR } from './variants'
 
 /** Dev server route of the icon gallery. */
@@ -19,7 +20,7 @@ const toUrl = (value: string) => encodeURIComponent(value).replaceAll("'", '%27'
  */
 export const renderGallery = (groups: SpriteGroups, root: string, preload: string[] = []) => {
   const total = Object.values(groups).reduce((sum, { icons }) => sum + icons.length, 0)
-  const sections = Object.entries(groups).filter(([, { icons }]) => icons.length).map(([group, { icons, sources, variants, file }]) => {
+  const sections = Object.entries(groups).filter(([, { icons }]) => icons.length).map(([group, { icons, sources, variants, file, size }]) => {
     const sprite = `${GALLERY_ROUTE}/sprite/${toUrl(group)}.svg?v=${toUrl(file.split(/[\\/]/).pop()!)}`
     const cards = icons.map((name) => {
       const source = relative(root, sources[name]).replaceAll('\\', '/')
@@ -34,7 +35,7 @@ export const renderGallery = (groups: SpriteGroups, root: string, preload: strin
     }).join('\n')
 
     return `<details open>
-<summary><h2>${escapeHtml(group)}${preload.includes(group) ? ' <span>preloaded</span>' : ''}</h2> <small>${icons.length}</small></summary>
+<summary><h2>${escapeHtml(group)}${preload.includes(group) ? ' <span>preloaded</span>' : ''}</h2> <small>${icons.length} ${icons.length === 1 ? 'icon' : 'icons'}, ${formatSize(size)}</small></summary>
 <ul>
 ${cards}
 </ul>

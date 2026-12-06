@@ -12,6 +12,7 @@ const core = {
   sources: { close: join(fixtures, 'override/close.svg'), arrow: join(fixtures, 'base/arrow.svg') },
   variants: {},
   file: join(fixtures, '.cache/abc123.svg'),
+  size: 1200,
   cached: true,
 }
 const lazy = {
@@ -19,6 +20,7 @@ const lazy = {
   sources: { cart: join(fixtures, 'base/lazy/cart.svg') },
   variants: { cart: ['bold', 'bold~solid'] },
   file: join(fixtures, '.cache/def456.svg'),
+  size: 34_500,
   cached: true,
 }
 
@@ -27,8 +29,8 @@ describe('renderGallery', () => {
     const html = renderGallery({ core, lazy }, fixtures, ['core'])
 
     expect(html).toContain('<output id="count">3 icons</output>')
-    expect(html).toContain('<h2>core <span>preloaded</span></h2>')
-    expect(html).toContain('<h2>lazy</h2>')
+    expect(html).toContain('<h2>core <span>preloaded</span></h2> <small>2 icons, 1.2 kB</small>')
+    expect(html).toContain('<h2>lazy</h2> <small>1 icon, 34.5 kB</small>')
     expect(html).toContain('data-name="close" title="override/close.svg"')
     expect(html).toContain('--icon:url(\'/__mask-icons/sprite/core.svg?v=abc123.svg#close\')')
     expect(html).toContain('--icon:url(\'/__mask-icons/sprite/lazy.svg?v=def456.svg#cart\')')

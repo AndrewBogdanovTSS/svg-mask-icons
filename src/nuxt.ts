@@ -35,6 +35,13 @@ export interface MaskIconsNuxtOptions extends MaskIconVariantOptions {
    */
   svgo?: SvgoOptions
   /**
+   * Size in bytes, before compression, above which a sprite gets a build
+   * warning: every page that shows one of its icons downloads all of it.
+   * A group's `warnMaxSize` overrides it. `false` turns the warning off.
+   * @default 100_000
+   */
+  warnMaxSize?: number | false
+  /**
    * Global component name, used as `<mask-icon>` in templates. `false`
    * registers no component.
    * @default 'MaskIcon'
@@ -113,6 +120,7 @@ const setupModule = async (options: MaskIconsNuxtOptions, nuxt: Nuxt) => {
     ...variantOptions,
     cacheDir,
     svgo: options.svgo,
+    warnMaxSize: options.warnMaxSize,
     dts: false,
     gallery: options.gallery !== false && { root: nuxt.options.rootDir },
     onBuild: (next) => {
