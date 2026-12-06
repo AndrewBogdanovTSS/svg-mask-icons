@@ -9,8 +9,8 @@
     "prepare": "nuxi prepare"
   },
   "dependencies": {
-    "nuxt": "^4.6.4",
+    "nuxt": "^4.7.1",
     "svg-mask-icons": "link:..",
-    "vue": "^3.5.45"
+    "vue": "^3.5.47"
   }
 }
