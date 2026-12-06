@@ -34,7 +34,7 @@ jobs:
           # Pages serves a project site at /<repository>/.
           NUXT_APP_BASE_URL: /${{ github.event.repository.name }}/
           NITRO_PRESET: github_pages
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: playground/.output/public
 
