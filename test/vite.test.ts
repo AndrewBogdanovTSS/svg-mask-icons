@@ -2,17 +2,18 @@ import type { Rollup } from 'vite'
 import type { MaskIconsOptions } from '../src/vite'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { build } from 'vite'
-import { describe, expect, it } from 'vitest'
+import { build, createLogger } from 'vite'
+import { describe, expect, it, vi } from 'vitest'
 import maskIcons from '../src/vite'
 import { fixtures, tmpDir } from './helpers'
 
-const buildApp = async (root: string, options: MaskIconsOptions = {}) => {
+const buildApp = async (root: string, options: MaskIconsOptions = {}, warn = vi.fn()) => {
   await fs.writeFile(join(root, 'main.js'), 'export { icons, preload, sprites, variants } from \'virtual:mask-icons\'\n')
 
   const output = await build({
     root,
     logLevel: 'silent',
+    customLogger: { ...createLogger('silent'), warn },
     configFile: false,
     plugins: [maskIcons({ dirs: [join(fixtures, 'override'), join(fixtures, 'base')], ...options })],
     build: {
@@ -84,6 +85,16 @@ describe('maskIcons (vite)', () => {
     const root = await tmpDir('vite-no-variants')
 
     expect((await buildApp(root)).entry.code).toMatch(/variants\s*=\s*null/)
+  })
+
+  it('warns once about each sprite over `warnMaxSize`, unless its group turns it off', async () => {
+    const root = await tmpDir('vite-size')
+    const warn = vi.fn()
+    await buildApp(root, { warnMaxSize: 100, groups: { lazy: { warnMaxSize: false } } }, warn)
+    const warnings = warn.mock.calls.map(([message]) => String(message)).filter((message) => message.includes('warnMaxSize'))
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toMatch(/The sprite of group "core" is \d+ B, more than `warnMaxSize` \(100 B\)/)
   })
 
   it('writes the virtual module and icon name declarations per group', async () => {

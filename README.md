@@ -83,6 +83,7 @@ With `componentName: false`, no component is registered: wrap `MaskIcon` from `s
 | `variants`, `defaultVariant`, `icons` | -          | [Variants](#variants) and the icons that get them.           |
 | `cacheDir`      | `'node_modules/.cache/mask-icons'` | Where built sprites are kept, relative to `rootDir`.       |
 | `svgo`          | `{ plugins: ['preset-default'] }` | [SVGO](https://svgo.dev) options for each icon (see [Optimization](#optimization)). `false` turns SVGO off. |
+| `warnMaxSize`   | `100_000`                        | Sprite size in bytes that gets a build warning (see [Sprite size](#sprite-size)). `false` turns it off. |
 | `minSize`       | `0`                              | Sprite size in bytes below which a group joins the `core` sprite (see [Merging small groups](#merging-small-groups)). |
 | `componentName` | `'MaskIcon'`                     | Global component name, used as `<mask-icon>` in templates. `false` registers none. |
 | `gallery`       | `true`                           | Icon gallery in dev (see [Icon gallery](#icon-gallery)). `false` turns it off. |
@@ -135,6 +136,7 @@ The plugin writes `mask-icons.d.ts` to the project root with the types for `virt
 | `variants`, `defaultVariant`, `icons` | -           | [Variants](#variants) and the icons that get them.                  |
 | `cacheDir` | `'node_modules/.cache/mask-icons'` | Where built sprites are kept.                                       |
 | `svgo`     | `{ plugins: ['preset-default'] }`  | SVGO options for each icon. `false` turns SVGO off.                 |
+| `warnMaxSize` | `100_000`                       | Sprite size in bytes that gets a build warning. `false` turns it off. |
 | `minSize`  | `0`                                | Sprite size in bytes below which a group joins the `core` sprite.   |
 | `dts`      | `'mask-icons.d.ts'`                | Declarations file. `false` skips it.                                |
 | `gallery`  | `{}`                               | Icon gallery in dev. `root` is what source paths are shown relative to, the Vite root by default. `false` turns it off. |
@@ -175,6 +177,27 @@ A preloaded group's sprite gets a `<link rel="preload" as="image" crossorigin="a
 The `crossorigin` matches the CORS mode the browser fetches mask images in, so the preload is reused instead of downloaded twice.
 
 Overrides work per group: a layer's `checkout/cart.svg` replaces the `checkout/cart.svg` of a layer it extends.
+
+### Sprite size
+
+A page that shows one icon of a group downloads the group's whole sprite. The build warns about a sprite larger than `warnMaxSize`, 100 kB before compression by default, so a group that grew too large doesn't go unnoticed:
+
+```
+[mask-icons] The sprite of group "core" is 134.2 kB, more than `warnMaxSize` (100 kB). ...
+```
+
+Move the icons few pages show into a group of their own, or raise the limit. A group's `warnMaxSize` overrides the top-level one:
+
+```ts
+maskIcons: {
+  warnMaxSize: 60_000,
+  groups: {
+    illustrations: { warnMaxSize: false } // large on purpose, and lazily loaded
+  }
+}
+```
+
+Sprites compress well: as a rough guide, an icon takes 200-400 bytes in a sprite and a fifth of that with gzip or brotli. The [gallery](#icon-gallery) shows the size of each group's sprite.
 
 ### Merging small groups
 
