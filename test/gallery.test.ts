@@ -12,6 +12,7 @@ const core = {
   sources: { close: join(fixtures, 'override/close.svg'), arrow: join(fixtures, 'base/arrow.svg') },
   variants: {},
   file: join(fixtures, '.cache/abc123.svg'),
+  size: 1200,
   cached: true,
 }
 const lazy = {
@@ -19,6 +20,7 @@ const lazy = {
   sources: { cart: join(fixtures, 'base/lazy/cart.svg') },
   variants: { cart: ['bold', 'bold~solid'] },
   file: join(fixtures, '.cache/def456.svg'),
+  size: 34_500,
   cached: true,
 }
 

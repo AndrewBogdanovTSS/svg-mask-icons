@@ -133,6 +133,15 @@ describe('buildSprite', () => {
     expect(result.icons).toEqual([])
     expect(await fs.readFile(result.file, 'utf8')).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>')
   })
+
+  it('reports the size of the sprite, built or reused', async () => {
+    const cacheDir = await tmpDir('size')
+    const built = await buildSprite({ dirs: [base], cacheDir })
+    const reused = await buildSprite({ dirs: [base], cacheDir })
+
+    expect(built.size).toBe((await fs.stat(built.file)).size)
+    expect(reused).toMatchObject({ cached: true, size: built.size })
+  })
 })
 
 describe('buildSprites', () => {
