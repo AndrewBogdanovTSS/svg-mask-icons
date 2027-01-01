@@ -56,6 +56,16 @@ describe('MaskIcon', () => {
     expect(await render({ src: '/logo.svg', name: 'close' })).toContain('mask:url(\'/logo.svg\')')
   })
 
+  it('escapes the quotes of a `src` data URI, as Vite inlines a small SVG', async () => {
+    const html = await render({ src: 'data:image/svg+xml,%3csvg%20viewBox=\'0%200%2024%2024\'/%3e' })
+
+    expect(html).toContain(String.raw`;mask:url('data:image/svg+xml,%3csvg%20viewBox=\'0%200%2024%2024\'/%3e') center / contain no-repeat;`)
+  })
+
+  it('escapes the backslashes of a `src`', async () => {
+    expect(await render({ src: String.raw`/a\'b.svg` })).toContain(String.raw`;mask:url('/a\\\'b.svg') center`)
+  })
+
   it('reads numbers as pixels and lets width and height override size', async () => {
     expect(await render({ name: 'close', size: 24, height: '2rem' })).toContain('width:24px;height:2rem;')
   })

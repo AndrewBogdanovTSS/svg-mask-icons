@@ -88,6 +88,12 @@ export const createMaskIcons = (config: MaskIconsConfig): Plugin => ({
 
 const rotation: Record<MaskIconDir, number> = { right: 0, left: 180, up: -90, down: 90 }
 
+/**
+ * A URL as a quoted CSS `url()`. A data URI can hold single quotes, as the ones
+ * Vite inlines small SVGs with do, which would end the string early.
+ */
+const toCssUrl = (url: string) => `url('${url.replace(/['\\]/g, '\\$&')}')`
+
 const toLength = (value: string | number) => typeof value === 'number' ? `${value}px` : value
 
 /**
@@ -144,7 +150,7 @@ export const MaskIcon = defineComponent({
     })
 
     return () => {
-      const mask = url.value && `url('${url.value}') ${props.pos} / contain no-repeat`
+      const mask = url.value && `${toCssUrl(url.value)} ${props.pos} / contain no-repeat`
 
       return h('i', {
         'aria-hidden': 'true',
